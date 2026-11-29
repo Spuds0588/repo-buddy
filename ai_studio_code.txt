@@ -1,0 +1,243 @@
+# Repo Buddy — Master Developer Document
+
+**Project:** `repo-buddy`  
+**Target Platform:** Android Chrome (Installed PWA / WebAPK)  
+**Target Hosting:** GitHub Pages (zero-build static deployment from `main`)  
+**Target Repo Scope:** Any user-configured GitHub repo (`owner/repo`), strictly `main` branch  
+
+---
+
+## 1. Product Requirements Document (PRD)
+
+### 1.1 Problem & Goal
+Maintain a frictionless mobile companion for a private "catch-all" GitHub repository (`main` branch). The user needs to search across all folder paths, read Markdown/text notes, view private repo images, and quickly capture notes or upload files directly from an Android phone—including straight from the Android system Share Sheet—without Git CLI overhead or a backend server.
+
+### 1.2 Target User & Platform
+- **User:** Single power user managing a personal catch-all GitHub repository.
+- **Platform:** Android smartphones using Chrome (installed to home screen as a WebAPK).
+
+### 1.3 Core Functional Requirements (V1)
+
+#### FR-1: Zero-Secret Authentication & Config
+- On first launch, prompt for `owner/repo` and a GitHub **Fine-Grained PAT** (`Contents: Read and write` scoped to the target repo).
+- Verify access via `GET /repos/{owner}/{repo}` before saving.
+- Persist configuration only in device `localStorage` (`repobuddy_*` keys).
+- Provide a **Settings** view with token visibility toggle and **Forget Saved Credentials**.
+
+#### FR-2: Full-Path Search & Browse (`main` only)
+- Fetch the entire recursive repository tree on `main` in one API call (`GET /repos/{owner}/{repo}/git/trees/main?recursive=1`).
+- Filter across all file and folder paths client-side using case-insensitive multi-term matching (e.g. `"2026 tax"` matches `finance/2026/tax-notes.md`).
+- Display file name, parent folder path, and file type badge (`MD`, `IMG`, extension).
+- Support manual tree refresh (`↻`) and optimistic local updates immediately after committing new files.
+- Handle empty/unborn repositories (`404`/`409`) gracefully without crashing.
+
+#### FR-3: Built-In Readers & Media Viewer
+- **Markdown (`.md`, `.markdown`, `.mdx`):** Zero-dependency, XSS-safe built-in renderer supporting headings, bold/italic/strikethrough, blockquotes, lists, task checkboxes, inline/fenced code blocks, safe links (`http/https/mailto`), and images (including hydrating relative private-repo image paths via PAT). Include `Raw` / `Preview` toggle and `Copy` action.
+- **Text / Code:** Clean monospace `<pre>` rendering with `Copy` action.
+- **Images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, `.bmp`, `.ico`, `.avif`):** Authenticated fetch rendered via `blob:` Object URL with file size and `Download` button.
+- **Unsupported Binaries:** Detect binary extensions or null bytes and offer file size + 1-tap `Download`.
+
+#### FR-4: Add & Upload (`main` only)
+- **Quick Note:** Optional sticky folder path, filename input (auto-defaults to timestamp `.md` if omitted, appends `.md` if extensionless), `+ts` timestamp prefix button, live target path preview, duplicate-path collision warning, commit to `main`.
+- **Multi-File Upload:** Optional sticky target folder, native multi-file picker, editable per-file target name, `+ts` quick rename when a filename collides with an existing repo file, sequential commits to `main`.
+
+#### FR-5: Android Web Share Target
+- Appear in Android's native Share Sheet once installed via Chrome.
+- Accept shared **files** (images, documents, etc.) → populate Upload File(s) queue.
+- Accept shared **text / title / URL** (no files) → populate Quick Note with formatted Markdown body and slugged filename.
+
+#### FR-6: Visual & Ergonomic Spec
+- Hardcoded AMOLED dark theme: `#000000` background, `#0d0d0d` surfaces, `#262626` borders, `#ffffff` primary text, `#9ca3af` muted text, `#38bdf8` accent.
+- Bottom tab bar (`Browse`, `+ Add`) for thumb reach, safe-area inset padding, `16px` input font sizes (prevents browser auto-zoom).
+
+### 1.4 Non-Goals (Strict YAGNI Boundaries for V1)
+- No iOS / Safari support or workarounds.
+- No branches other than `main`, no PRs, no commit history viewer.
+- No editing, moving, renaming, or deleting existing repo files (new additions only; collisions are blocked rather than overwritten).
+- No full-text content search inside files (path/title search only).
+- No video playback or PDF inline rendering.
+- No backend proxy, OAuth server, database, framework, or build pipeline (`npm`/Vite/React).
+- No offline commit queueing (app shell caches for fast launch; API commits require connectivity).
+
+### 1.5 Acceptance Criteria
+1. Deploying `repo-buddy` to GitHub Pages passes Chrome PWA installability and mints an Android WebAPK.
+2. Sharing an image from Android Gallery or a URL from Chrome into **Repo Buddy** pre-populates the correct Add mode on both cold-start and warm-start.
+3. Private repo images and Markdown notes with relative images render properly (no unauthenticated `raw.githubusercontent.com` 404s).
+4. Uploading 3 files at once succeeds without `409 Conflict` errors.
+5. Searching across nested paths returns matches instantaneously (< 50ms filtering).
+
+---
+
+## 2. Implementation Guide
+
+### 2.1 Repository Structure
+Keep the repository flat, dependency-free, and directly servable by GitHub Pages:
+
+```text
+repo-buddy/
+├── .nojekyll            # Disables Jekyll processing on GitHub Pages
+├── AGENTS.md            # Rules for AI coding assistants
+├── DEV_DOC.md           # This master document
+├── README.md            # Brief setup & deploy instructions
+├── index.html           # Complete single-file UI + client logic
+├── manifest.json        # PWA metadata, PNG icons, and share_target
+├── sw.js                # Shell cache + POST ./share-target interceptor
+└── icons/
+    ├── icon-192.png     # Required 192x192 PNG for Android WebAPK
+    └── icon-512.png     # Required 512x512 PNG for Android WebAPK
+```
+
+### 2.2 GitHub Pages Deployment Constraints
+1. **Public Repo Hygiene:** Free GitHub Pages requires a public repo. Never commit PATs, private repo paths, or user-specific defaults into code.
+2. **Relative URLs (`./`):** GitHub Pages project sites serve from `/<repo-name>/` (e.g., `/repo-buddy/`). All asset links, `manifest.json` (`start_url`, `scope`, `share_target.action`, `icons[].src`), and `sw.js` paths must remain relative (`./...`), never root-absolute (`/...`).
+3. **Origin-Scoped Storage Prefixing:** All `github.io` project sites share the same browser origin. Namespace everything:
+   - `localStorage`: `repobuddy_repo`, `repobuddy_pat`, `repobuddy_note_folder`, `repobuddy_upload_folder`
+   - Cache Storage: `repobuddy-shell-v1`
+   - IndexedDB: `repobuddy-share-db`
+
+### 2.3 GitHub REST API Integration
+All API requests target `https://api.github.com` with:
+- `Authorization: Bearer <PAT>`
+- `X-GitHub-Api-Version: 2022-11-28`
+- `cache: 'no-store'` (prevents stale browser/SW reads)
+
+| Action | Endpoint | Notes |
+| :--- | :--- | :--- |
+| Verify Repo | `GET /repos/{owner}/{repo}` | Validates PAT & repo access before saving |
+| Load Tree | `GET /repos/{owner}/{repo}/git/trees/main?recursive=1` | Filter `type === 'blob'`. Treat `404`/`409` as empty repo (`[]`) |
+| Read File | `GET /repos/{owner}/{repo}/contents/{encodedPath}?ref=main` | Use `Accept: application/vnd.github.raw+json` (works up to 100 MB, avoids 1 MB JSON limit & base64 issues) |
+| Create File | `PUT /repos/{owner}/{repo}/contents/{encodedPath}` | Body: `{ message, content: base64, branch: "main" }` |
+
+**Critical Implementation Details:**
+- **Path Encoding:** Encode each segment individually (`path.split('/').map(encodeURIComponent).join('/')`) so `/` stays intact while spaces, `#`, and `?` are safely escaped.
+- **Chunked Base64 Encoding:** Encode `Uint8Array` in `0x8000` (32 KB) slices via `String.fromCharCode(...slice)` before `btoa()` to avoid call-stack overflow on large photos.
+- **Sequential Multi-File Commits:** Always `await` file `PUT` requests sequentially in a `for...of` loop. Parallel commits trigger `409 Conflict` because `main` advances on each commit.
+- **Optimistic Tree Insertion:** Immediately insert newly committed paths into the in-memory `files` array and `pathSet` rather than re-fetching the tree (GitHub API responses can lag briefly due to edge caching).
+
+### 2.4 Android Web Share Target Architecture
+1. `manifest.json` registers:
+   - `"action": "./share-target"`
+   - `"method": "POST"`
+   - `"enctype": "multipart/form-data"`
+   - `"params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "files", "accept": ["*/*", "image/*", "text/*", "application/*"] }] }`
+2. `sw.js` intercepts `fetch` where `request.method === 'POST'` and `url.pathname === new URL('./share-target', self.location.href).pathname`:
+   - Reads `await request.formData()`.
+   - Extracts `title`, `text`, `url`, and `files` (`f instanceof File && f.size > 0`).
+   - Saves payload into IndexedDB (`repobuddy-share-db`, store `inbox`, key `pending`).
+   - Returns `Response.redirect(new URL('./?shared=1', self.location.href).href, 303)` (Fetch spec requires an absolute URL; `303` converts `POST` to `GET`).
+3. `index.html` runs `popPendingShare()` during `init()` after verifying saved credentials, reads and deletes `'pending'` atomically, and routes to Upload Queue or Quick Note.
+
+### 2.5 Security, Memory & Markdown Rules
+- **XSS-Safe Markdown:** Extract fenced code blocks (` ``` `) and inline code (`` ` ``) first, run `escapeHtml()` (`& < > " '`) over all remaining text, then apply inline/block regexes. Permit only `http://`, `https://`, and `mailto:` links.
+- **Private Repo Images in Markdown:** Relative image paths inside `.md` files resolve against the Markdown file's directory and render via `<img class="md-repo-img" data-repo-path="...">`, hydrated asynchronously using the authenticated `fetchRepoBlobUrl()` helper.
+- **Blob URL Lifecycle:** Track every created `blob:` URL in `state.viewer.blobUrls` and call `URL.revokeObjectURL()` whenever closing or switching files.
+- **Token Logging:** Never print raw PATs to the console; always mask with `maskPat()` (`ghp_...abcd`).
+
+### 2.6 Console Logging Spec
+- Page logs prefix: `[RepoBuddy]`
+- Service Worker logs prefix: `[RepoBuddy:SW]`
+- Required log events:
+  - App boot state (hasRepo, masked PAT, URL search params)
+  - Service Worker registration scope / errors
+  - `beforeinstallprompt` and `appinstalled` lifecycle events
+  - Share target POST interception + parsed metadata (filenames, byte sizes, MIME types—never note bodies)
+  - Every API call (`METHOD /endpoint` → `HTTP status`, `x-ratelimit-remaining`)
+  - Detailed error messages on failed auth, reads, or commits
+
+---
+
+## 3. Dev Task List
+
+### Phase 1: Repository & GitHub Pages Scaffold
+- [ ] Create public GitHub repo `repo-buddy` with `main` branch.
+- [ ] Add empty `.nojekyll` file at repo root.
+- [ ] Generate static `icons/icon-192.png` and `icons/icon-512.png` (pure black `#000000` + `#ffffff` + `#38bdf8`).
+- [ ] Create `manifest.json` using relative `./` paths, `standalone` display, `#000000` colors, PNG icons, and `share_target`.
+- [ ] Create `sw.js` with `[RepoBuddy:SW]` logs, `repobuddy-shell-v1` network-first app shell cache, and `self.skipWaiting()` / `self.clients.claim()`.
+- [ ] Enable GitHub Pages (Deploy from `main` `/ (root)`).
+- [ ] Verify HTTPS URL loads in Android Chrome and offers **Install app** (WebAPK).
+
+### Phase 2: Auth & Settings (`index.html`)
+- [ ] Build pure black `#000000` responsive shell with sticky header and bottom thumb nav.
+- [ ] Implement Setup / Settings form (`owner/repo`, masked PAT input with Show/Hide toggle).
+- [ ] Validate repo access via `GET /repos/{owner}/{repo}` before persisting `repobuddy_repo` and `repobuddy_pat` in `localStorage`.
+- [ ] Implement **Forget Saved Credentials** clearing `localStorage` and in-memory state.
+
+### Phase 3: Browse & Full-Path Search
+- [ ] Implement `loadTree()` via `GET /repos/{owner}/{repo}/git/trees/main?recursive=1` filtering `type === 'blob'`.
+- [ ] Handle empty-repo `404`/`409` gracefully and warn on `truncated: true`.
+- [ ] Implement sticky search bar with clear (`✕`) button and multi-term lowercase path filtering.
+- [ ] Render file rows with filename, muted folder path, and type badge (cap initial unfiltered DOM list at 250 items for scroll performance).
+
+### Phase 4: Readers & Media Viewer
+- [ ] Implement segment-safe `encodeRepoPath()` and raw file fetcher (`Accept: application/vnd.github.raw+json`).
+- [ ] Implement zero-dependency XSS-safe Markdown renderer + `Raw`/`Preview` toggle + `Copy` button.
+- [ ] Hydrate relative private images embedded inside Markdown files via authenticated `blob:` URLs.
+- [ ] Implement Image Viewer (`<img>` via `Blob` with extension-mapped MIME fallback, size readout, `Download` button).
+- [ ] Implement binary detection (extension map + first-4KB null-byte check) with `Download` fallback.
+- [ ] Implement `clearViewerBlobs()` calling `URL.revokeObjectURL()` on viewer exit/file switch.
+
+### Phase 5: Quick Note & Multi-File Upload
+- [ ] Implement Quick Note form with remembered `repobuddy_note_folder`, auto-timestamp `.md` fallback, `+ts` button, live path preview, and duplicate-path block.
+- [ ] Implement Multi-File Upload form with remembered `repobuddy_upload_folder`, multi-file picker, editable filename per queued item, duplicate warning + `+ts` rename button.
+- [ ] Implement chunked `bytesToBase64()` (`0x8000` chunks) and sequential `PUT` commit loop.
+- [ ] Optimistically insert committed paths into `state.files` and `state.pathSet`.
+
+### Phase 6: Android Web Share Target
+- [ ] Add `POST ./share-target` handler in `sw.js` parsing `multipart/form-data`, storing payload in `repobuddy-share-db`, and redirecting `303` to absolute `./?shared=1`.
+- [ ] Add `popPendingShare()` in `index.html` to atomically read/delete `pending` from IndexedDB on boot.
+- [ ] Route shared files to Upload Queue and shared title/text/URL to Quick Note.
+
+### Phase 7: End-to-End Android QA
+- [ ] Connect Android device to desktop via USB and open `chrome://inspect/#devices`.
+- [ ] Verify clean console logs (`[RepoBuddy]`, `[RepoBuddy:SW]`) with zero unmasked PATs.
+- [ ] Test installing PWA, waiting ~30s for WebAPK minting, and confirming **Repo Buddy** appears in Android Share Sheet.
+- [ ] Test cold-start share of a camera photo from Gallery → upload to `main` → view image inside app.
+- [ ] Test sharing a webpage URL from Chrome → commit Quick Note → view rendered Markdown.
+- [ ] Test uploading 3 files simultaneously → confirm sequential commits succeed without `409`.
+- [ ] Test duplicate filename collision warning and `+ts` rename flow.
+
+---
+
+## 4. `AGENTS.md`
+
+```markdown
+# AGENTS.md — Repo Buddy
+
+Guidelines for coding agents modifying `repo-buddy`.
+
+## Project Overview
+`repo-buddy` is a lightweight, zero-build Android Chrome PWA for searching, reading, and adding files on the `main` branch of a user-configured GitHub repository via GitHub's REST API and a client-side Fine-Grained PAT.
+
+## Tech Stack & Principles
+- **Stack:** Vanilla HTML, CSS, and ES2020+ JavaScript (`index.html`, `manifest.json`, `sw.js`). Zero runtime dependencies, zero build tools, no `npm`/`node_modules`.
+- **YAGNI Strictly Enforced:** Do not add frameworks, TypeScript compilation, OAuth backends, multi-branch UI, file editing/deletion, full-text indexing, or iOS workarounds unless explicitly requested.
+- **Keep It Concise:** Prefer clean, single-line helpers and direct DOM/Fetch primitives over premature abstractions.
+- **Visual Theme:** Hardcoded AMOLED dark theme (`#000000` background, `#ffffff` text, `#38bdf8` accent). Maintain >=44px touch targets and `16px` input font sizes for mobile ergonomics.
+
+## Hard Architectural Invariants (Do Not Break)
+1. **GitHub Pages Subpath Safety:** Never use root-leading paths (`/sw.js`, `/manifest.json`, `/share-target`). Always use relative `./` paths and resolve against `self.location.href` inside `sw.js`.
+2. **Storage Namespacing:** All `github.io` sites share an origin. Prefix every `localStorage` key (`repobuddy_`), Cache name (`repobuddy-`), and IndexedDB database (`repobuddy-`).
+3. **WebAPK Requirements:** `manifest.json` must retain valid `192x192` and `512x512` PNG icons (`icons/icon-192.png`, `icons/icon-512.png`). Removing PNG icons breaks Chrome Android WebAPK minting and disables the Android Share Sheet integration.
+4. **Share Target Redirect:** `sw.js` must redirect `POST ./share-target` using an **absolute URL** (`new URL('./?shared=1', self.location.href).href`) with HTTP `303`.
+5. **Sequential Commits Only:** Multi-file uploads must `await` each `PUT /contents/...` call sequentially. Parallel `PUT` calls cause `409 Conflict` errors on `main`.
+6. **Private Media Reads:** Never point `<img>` tags at `raw.githubusercontent.com`. Fetch via GitHub API with `Accept: application/vnd.github.raw+json` + `Authorization` header, convert to `Blob` Object URLs, and revoke them via `URL.revokeObjectURL()` on viewer close.
+7. **Large File Base64:** Always chunk `Uint8Array` conversion (`0x8000` slices) when generating base64 to prevent call-stack overflow on mobile photos.
+
+## Security Rules
+- **No Secrets in Repo:** Never commit PATs, tokens, or private target repo names. All credentials live solely in client `localStorage`.
+- **Mask Tokens in Logs:** Always pass tokens through `maskPat()` before logging.
+- **XSS-Safe Markdown:** Always extract code blocks/spans first and escape HTML entities (`& < > " '`) before rendering Markdown links, formatting, or images. Block `javascript:` and `data:` link schemes.
+
+## Logging Standard
+- Prefix all window logs with `[RepoBuddy]` and Service Worker logs with `[RepoBuddy:SW]`.
+- Log API methods, endpoints, HTTP statuses, `x-ratelimit-remaining`, SW lifecycle events, and share-target file metadata (names/sizes/MIME types only—never log PATs or private file contents).
+
+## Verification Checklist Before Finishing Edits
+- [ ] All URLs in `index.html`, `manifest.json`, and `sw.js` are relative (`./...`).
+- [ ] No external CDN scripts or CSS libraries were introduced.
+- [ ] No hardcoded repository names or PATs exist anywhere in the codebase.
+- [ ] `sw.js` does not cache `https://api.github.com` requests.
+- [ ] Every newly created `blob:` URL is tracked and revoked when leaving the viewer.
+- [ ] All modified files are provided in full or with exact, unambiguous diffs as requested.
+```
