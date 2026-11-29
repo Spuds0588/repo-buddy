@@ -1,8 +1,19 @@
 'use strict';
 
 const LOG = '[RepoBuddy:SW]';
-const CACHE = 'repobuddy-shell-v1';
-const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'repobuddy-shell-v2';
+const APP = './app.html';
+const SHELL = [
+  './',
+  './index.html',
+  './app.html',
+  './manifest.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/favicon-32.png',
+  './icons/apple-touch-icon.png'
+];
 const SHARE_DB = 'repobuddy-share-db';
 const SHARE_STORE = 'inbox';
 
@@ -65,7 +76,9 @@ async function networkFirst(request) {
     const hit = await cache.match(request, { ignoreSearch: true });
     if (hit) return hit;
     if (request.mode === 'navigate') {
-      const shell = (await cache.match('./index.html')) || (await cache.match('./'));
+      const url = new URL(request.url);
+      const wantsApp = /app\.html$/.test(url.pathname) || url.search.indexOf('shared') >= 0;
+      const shell = await cache.match(wantsApp ? APP : './index.html');
       if (shell) return shell;
     }
     return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
@@ -92,10 +105,10 @@ async function handleShareTarget(request) {
       files: files.map((f) => ({ name: f.name, size: f.size, type: f.type }))
     });
     await putPending(payload);
-    return Response.redirect(new URL('./?shared=1', self.location.href).href, 303);
+    return Response.redirect(new URL('./app.html?shared=1', self.location.href).href, 303);
   } catch (err) {
     console.log(LOG, 'share target failed', err && err.message);
-    return Response.redirect(new URL('./?shareerror=1', self.location.href).href, 303);
+    return Response.redirect(new URL('./app.html?shareerror=1', self.location.href).href, 303);
   }
 }
 

@@ -3,7 +3,7 @@
   "name": "Repo Buddy",
   "short_name": "Repo Buddy",
   "description": "Search, read and add files in a GitHub repository from your phone.",
-  "start_url": "./",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -25,7 +25,7 @@
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "./icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

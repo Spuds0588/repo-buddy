@@ -1,0 +1,27 @@
+# Repo Buddy
+
+> Repo Buddy is a free, installable web app (PWA) that searches, reads and adds files in a single GitHub repository on the `main` branch from a phone. It uses a fine-grained personal access token stored only on the device.
+
+- Live app: https://spuds0588.github.io/repo-buddy/
+- Source: https://github.com/Spuds0588/repo-buddy
+- License: MIT
+
+## What it does
+
+- Full-path, case-insensitive search across the repository tree.
+- Reads Markdown, plain text, and images, including private-repository images fetched through the GitHub API.
+- Commits quick Markdown notes with a timestamp filename and a remembered folder.
+- Uploads one or many files to a chosen destination folder, defaulting to the top of `main` or the last folder used.
+- Works as an Android share target: shared files queue for upload, shared text pre-fills a note.
+- Session persists permanently on the device; nothing is sent anywhere except `https://api.github.com`.
+
+## Setup
+
+1. Create a GitHub fine-grained personal access token for one repository with Contents: Read and write.
+2. Open https://spuds0588.github.io/repo-buddy/app.html, enter `owner/repo`, paste the token, and connect.
+3. Optionally install the app for a home screen icon and Android share sheet support.
+
+## Notes
+
+- No backend, no build step, no dependencies, no analytics. Static HTML, CSS and JavaScript on GitHub Pages.
+- Repo Buddy works with one repository and the `main` branch per device.
