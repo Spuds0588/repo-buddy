@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#000000" />
+<meta name="description" content="Repo Buddy — search, read and add files in a GitHub repository from your phone." />
+<title>Repo Buddy</title>
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" href="./icons/icon-192.png" />
+<link rel="apple-touch-icon" href="./icons/icon-192.png" />
+<style>
+:root{--bg:#000;--surface:#0d0d0d;--surface2:#141414;--border:#262626;--text:#fff;--muted:#9ca3af;--accent:#38bdf8;--danger:#f87171;--ok:#4ade80}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;min-height:100dvh;overscroll-behavior-y:contain}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;background:rgba(0,0,0,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+.topbar h1{margin:0;font-size:17px;font-weight:600;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spacer{flex:1}
+.icon-btn{min-width:44px;height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;border-radius:10px;color:var(--text);font-size:17px;cursor:pointer}
+.icon-btn:active{background:var(--surface2)}
+.chip{height:36px;padding:0 13px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;font-size:13px;font-weight:600;cursor:pointer}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.view{padding:16px}
+h2{margin:0 0 8px;font-size:20px}
+p{margin:0 0 12px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.pad{padding:4px 0}
+.field{display:block;margin:0 0 14px}
+.field>span{display:block;margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.2px}
+.input{width:100%;min-height:48px;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--text);font-size:16px;font-family:inherit;outline:none}
+.input:focus{border-color:var(--accent)}
+textarea.input{min-height:180px;resize:vertical;line-height:1.55}
+.input-row{display:flex;gap:8px;align-items:stretch}
+.input-row .input{flex:1;min-width:0}
+.btn{min-height:44px;padding:0 16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--text);font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}
+.btn:active{background:var(--surface2)}
+.btn:disabled{opacity:.5}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#001018}
+.btn-primary:active{background:#7dd3fc}
+.btn-danger{color:var(--danger);border-color:#3f1d1d}
+.block{display:block;width:100%;margin-top:6px}
+.status{min-height:20px;font-size:13px;color:var(--muted);margin:10px 0 0}
+.status.err,.err{color:var(--danger)}
+.status.ok{color:var(--ok)}
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 0 24px}
+.hero p{max-width:34ch;font-size:14px}
+.logo{width:64px;height:64px;border-radius:18px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;color:var(--accent);font-weight:800;font-size:20px;letter-spacing:1px;margin-bottom:14px}
+.searchbar{position:sticky;top:calc(56px + env(safe-area-inset-top));z-index:10;display:flex;gap:8px;padding:12px 16px 10px;background:var(--bg);border-bottom:1px solid var(--border)}
+.searchbar .input{min-height:46px}
+.searchbar .icon-btn{flex:0 0 44px}
+.listmeta{padding:10px 16px 0;font-size:12px;color:var(--muted);min-height:18px}
+.filelist{list-style:none;margin:8px 0 0;padding:0 0 8px}
+.filelist li{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #161616;cursor:pointer}
+.filelist li:active{background:var(--surface2)}
+.filelist .meta{flex:1;min-width:0}
+.filelist .name{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.filelist .dir{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{flex:0 0 auto;min-width:38px;padding:3px 7px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.5px;text-align:center}
+.empty{padding:28px 16px!important;color:var(--muted);font-size:14px;text-align:center;cursor:default!important}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;background:rgba(0,0,0,.96);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom)}
+.tab{flex:1;min-height:60px;background:transparent;border:0;color:var(--muted);font:600 13px/1 system-ui,sans-serif;letter-spacing:.3px;cursor:pointer}
+.tab.active{color:var(--accent)}
+.tab .glyph{display:block;font-size:19px;margin-bottom:5px}
+body.viewing .tabbar{display:none}
+.segmented{display:flex;gap:6px;padding:4px;background:var(--surface);border:1px solid var(--border);border-radius:14px;margin-bottom:18px}
+.seg{flex:1;min-height:42px;background:transparent;border:0;border-radius:10px;color:var(--muted);font:600 14px system-ui,sans-serif;cursor:pointer}
+.seg.active{background:var(--surface2);color:var(--text)}
+.pathpreview{padding:10px 12px;margin:0 0 14px;background:var(--surface);border:1px dashed var(--border);border-radius:10px;font-size:12px;color:var(--muted);word-break:break-all}
+.pathpreview code{color:var(--accent);font-size:12px}
+.pathpreview.bad code{color:var(--danger)}
+.queue{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.qitem{padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:12px}
+.qtop{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:12px;color:var(--muted)}
+.qname{color:var(--text);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qitem .warn{margin:8px 0 0;font-size:12px;color:var(--danger)}
+.qitem .done{color:var(--ok)}
+.viewer{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg)}
+.viewer-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 16px calc(28px + env(safe-area-inset-bottom))}
+.imgwrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.imgwrap img{max-width:100%;height:auto;border-radius:12px;border:1px solid var(--border);background:var(--surface)}
+.imgfail{display:inline-block;padding:4px 8px;border:1px dashed var(--border);border-radius:8px;color:var(--muted);font-size:13px}
+.textview{margin:0;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+.md{font-size:15px;line-height:1.65;overflow-wrap:break-word}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{margin:22px 0 10px;line-height:1.3}
+.md h1{font-size:24px}.md h2{font-size:20px}.md h3{font-size:18px}.md h4,.md h5,.md h6{font-size:16px;color:#e5e7eb}
+.md h1:first-child,.md h2:first-child,.md h3:first-child{margin-top:0}
+.md p{margin:0 0 14px}
+.md a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(56,189,248,.35)}
+.md strong{color:#fff}
+.md del{color:var(--muted)}
+.md ul,.md ol{margin:0 0 14px;padding-left:22px}
+.md li{margin:0 0 6px}
+.md li.task{list-style:none;margin-left:-22px;display:flex;gap:9px;align-items:flex-start}
+.md li.task input{margin:4px 0 0;accent-color:var(--accent);width:16px;height:16px}
+.md blockquote{margin:0 0 14px;padding:2px 0 2px 14px;border-left:3px solid var(--accent);color:var(--muted)}
+.md blockquote p{margin:0}
+.md hr{border:0;border-top:1px solid var(--border);margin:22px 0}
+.md code{padding:2px 6px;background:var(--surface2);border:1px solid var(--border);border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e2e8f0}
+.md pre.md-code{margin:0 0 16px;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow-x:auto}
+.md pre.md-code code{background:none;border:0;padding:0;font-size:12.5px;line-height:1.6;white-space:pre}
+.md img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--border);margin:6px 0}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translate(-50%,14px);z-index:60;max-width:88vw;padding:11px 18px;background:#1b1b1b;border:1px solid var(--border);border-radius:999px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<header class="topbar" id="topbar">
+  <h1 id="title">Repo Buddy</h1>
+  <div class="spacer"></div>
+  <button class="icon-btn" id="btnRefresh" type="button" aria-label="Refresh file list" title="Refresh">&#8635;</button>
+  <button class="icon-btn" id="btnSettings" type="button" aria-label="Settings" title="Settings">&#9881;</button>
+</header>
+
+<main id="main">
+
+  <section class="view" id="view-setup" hidden>
+    <div class="hero">
+      <div class="logo">RB</div>
+      <h2>Connect your repo</h2>
+      <p class="muted">One repository, <code>main</code> branch. A fine-grained token with <strong>Contents: Read and write</strong> is stored only on this device.</p>
+    </div>
+    <label class="field"><span>Repository</span>
+      <input class="input" id="setupRepo" type="text" placeholder="owner/repo" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+    </label>
+    <label class="field"><span>Fine-grained token</span>
+      <div class="input-row">
+        <input class="input" id="setupPat" type="password" placeholder="github_pat_..." autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+        <button class="btn" id="btnToggleSetupPat" type="button">Show</button>
+      </div>
+    </label>
+    <button class="btn btn-primary block" id="btnConnect" type="button">Verify &amp; connect</button>
+    <p class="status" id="setupStatus"></p>
+  </section>
+
+  <section class="view" id="view-browse" hidden>
+    <div class="searchbar">
+      <input class="input" id="search" type="search" placeholder="Search all paths…" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+      <button class="icon-btn" id="btnClearSearch" type="button" aria-label="Clear search" hidden>&#10005;</button>
+    </div>
+    <div class="listmeta" id="listMeta"></div>
+    <ul class="filelist" id="fileList"></ul>
+  </section>
+
+  <section class="view" id="view-add" hidden>
+    <div class="segmented" role="tablist">
+      <button class="seg active" id="segNote" type="button" role="tab">Quick note</button>
+      <button class="seg" id="segUpload" type="button" role="tab">Upload files</button>
+    </div>
+
+    <div id="pane-note">
+      <label class="field"><span>Folder (optional)</span>
+        <input class="input" id="noteFolder" type="text" placeholder="notes/2026" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field"><span>Filename</span>
+        <div class="input-row">
+          <input class="input" id="noteName" type="text" placeholder="note.md (defaults to timestamp)" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+          <button class="btn" id="btnNoteTs" type="button">+ts</button>
+        </div>
+      </label>
+      <div class="pathpreview" id="notePathPreview">Target: <code id="notePath">—</code></div>
+      <label class="field"><span>Note (Markdown)</span>
+        <textarea class="input" id="noteBody" placeholder="Write in Markdown…"></textarea>
+      </label>
+      <button class="btn btn-primary block" id="btnSaveNote" type="button">Commit to main</button>
+      <p class="status" id="noteStatus"></p>
+    </div>
+
+    <div id="pane-upload" hidden>
+      <label class="field"><span>Folder (optional)</span>
+        <input class="input" id="uploadFolder" type="text" placeholder="inbox" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+      </label>
+      <input type="file" id="filePicker" multiple hidden />
+      <button class="btn block" id="btnPick" type="button">Choose files</button>
+      <ul class="queue" id="queue"></ul>
+      <button class="btn btn-primary block" id="btnUpload" type="button" disabled>Upload to main</button>
+      <p class="status" id="uploadStatus"></p>
+    </div>
+  </section>
+
+  <section class="view" id="view-settings" hidden>
+    <h2>Settings</h2>
+    <p class="muted small">Credentials live in this browser's local storage only. Nothing is sent anywhere except the GitHub API.</p>
+    <label class="field"><span>Repository</span>
+      <input class="input" id="setRepo" type="text" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+    </label>
+    <label class="field"><span>Fine-grained token</span>
+      <div class="input-row">
+        <input class="input" id="setPat" type="password" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" />
+        <button class="btn" id="btnToggleSetPat" type="button">Show</button>
+      </div>
+    </label>
+    <button class="btn btn-primary block" id="btnSaveSettings" type="button">Save &amp; verify</button>
+    <button class="btn btn-danger block" id="btnForget" type="button" style="margin-top:10px">Forget saved credentials</button>
+    <p class="status" id="settingsStatus"></p>
+    <p class="muted small" style="margin-top:22px">Repo Buddy · v1 · <span id="versionLine"></span></p>
+  </section>
+
+</main>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab active" data-view="browse" type="button"><span class="glyph">&#9783;</span>Browse</button>
+  <button class="tab" data-view="add" type="button"><span class="glyph">&#65291;</span>Add</button>
+</nav>
+
+<section class="viewer" id="view-viewer" hidden>
+  <div class="topbar">
+    <button class="icon-btn" id="btnViewerBack" type="button" aria-label="Back">&#8592;</button>
+    <h1 id="viewerTitle">File</h1>
+    <div class="spacer"></div>
+    <button class="chip" id="btnViewerCopy" type="button" hidden>Copy</button>
+    <button class="chip" id="btnViewerRaw" type="button" hidden>Raw</button>
+  </div>
+  <div class="viewer-body" id="viewerBody"></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px">Repo Buddy needs JavaScript.</p></noscript>
+
+<script>
+'use strict';
+const LOG = '[RepoBuddy]';
+const $ = (id) => document.getElementById(id);
+const LS = { repo: 'repobuddy_repo', pat: 'repobuddy_pat', note: 'repobuddy_note_folder', upload: 'repobuddy_upload_folder' };
+const SHARE_DB = 'repobuddy-share-db';
+const SHARE_STORE = 'inbox';
+
+const MD_EXT = new Set(['md', 'markdown', 'mdx']);
+const IMG_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif']);
+const BINARY_EXT = new Set(['pdf', 'zip', 'gz', 'tar', '7z', 'rar', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'mp3', 'mp4', 'mov', 'wav', 'ogg', 'exe', 'dmg', 'apk', 'ttf', 'otf', 'woff', 'woff2', 'sqlite', 'db', 'bin', 'psd', 'wasm']);
+
+const state = {
+  repo: '',
+  pat: '',
+  files: [],
+  pathSet: new Set(),
+  query: '',
+  truncated: false,
+  view: 'browse',
+  prevView: 'browse',
+  queue: [],
+  viewer: { path: '', raw: '', isMd: false, mode: 'preview', urls: [] }
+};
+
+/* ---------- small helpers ---------- */
+
+const log = (...args) => console.log(LOG, ...args);
+
+function maskPat(p) {
+  if (!p) return '(none)';
+  return p.length <= 10 ? '…' : p.slice(0, 7) + '…' + p.slice(-4);
+}
+
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { log('storage write failed', k, e.message); } },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+  clearAll() { [LS.repo, LS.pat, LS.note, LS.upload].forEach((k) => store.del(k)); }
+};
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeUrl(u) {
+  const s = String(u).trim().replace(/[\u0000-\u0020]+/g, '');
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^mailto:/i.test(s)) return s;
+  return '';
+}
+
+function parseRepo(input) {
+  const m = String(input || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '')
+    .match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  return m ? m[1] + '/' + m[2] : '';
+}
+
+const encodeRepoPath = (p) => p.split('/').map(encodeURIComponent).join('/');
+const dirOf = (p) => (p.lastIndexOf('/') < 0 ? '' : p.slice(0, p.lastIndexOf('/')));
+const baseName = (p) => p.slice(p.lastIndexOf('/') + 1);
+const extOf = (p) => {
+  const n = baseName(p).toLowerCase();
+  const i = n.lastIndexOf('.');
+  return i < 0 ? '' : n.slice(i + 1);
+};
+
+function joinPath(folder, name) {
+  const f = String(folder || '').trim().replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/');
+  return f ? f + '/' + name : name;
+}
+
+function tsStamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+}
+
+function slug(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'note';
+}
+
+function fmtBytes(n) {
+  if (!n && n !== 0) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(2) + ' MB';
+}
+
+function mimeFor(ext) {
+  const map = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+    svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif'
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+const badgeFor = (path) => {
+  const e = extOf(path);
+  if (MD_EXT.has(e)) return 'MD';
+  if (IMG_EXT.has(e)) return 'IMG';
+  if (!e) return 'FILE';
+  return e.slice(0, 4).toUpperCase();
+};
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+
+function isBinaryBytes(buf) {
+  const view = new Uint8Array(buf, 0, Math.min(4096, buf.byteLength));
+  for (let i = 0; i < view.length; i++) if (view[i] === 0) return true;
+  return false;
+}
+
+/* ---------- ui helpers ---------- */
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+const VIEWS = ['setup', 'browse', 'add', 'settings'];
+const TITLES = { setup: 'Repo Buddy', browse: 'Browse', add: 'Add', settings: 'Settings' };
+
+function showView(name) {
+  if (name !== 'viewer') state.prevView = name === 'settings' ? state.prevView : name;
+  state.view = name;
+  VIEWS.forEach((v) => { $('view-' + v).hidden = v !== name; });
+  $('view-viewer').hidden = name !== 'viewer';
+  document.body.classList.toggle('viewing', name === 'viewer');
+  setTitle(name === 'viewer' ? baseName(state.viewer.path) : (TITLES[name] || 'Repo Buddy'));
+  $('topbar').hidden = name === 'viewer';
+  $('tabbar').hidden = name === 'viewer' || name === 'setup';
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
+  $('btnRefresh').hidden = name !== 'browse';
+  $('btnSettings').hidden = name === 'setup' || name === 'viewer';
+  $('main').scrollTop = 0;
+}
+
+function setTitle(t) { $('title').textContent = t; document.title = t === 'Repo Buddy' ? t : t + ' · Repo Buddy'; }
+function setMeta(t) { $('listMeta').textContent = t || ''; }
+function setStatus(id, msg, kind) {
+  const el = $(id);
+  el.textContent = msg || '';
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+/* ---------- github api ---------- */
+
+async function api(path, init = {}) {
+  const headers = Object.assign({
+    Authorization: 'Bearer ' + state.pat,
+    'X-GitHub-Api-Version': '2022-11-28'
+  }, init.headers || {});
+  const res = await fetch('https://api.github.com' + path, Object.assign({}, init, { headers, cache: 'no-store' }));
+  log((init.method || 'GET') + ' ' + path, '→ HTTP ' + res.status, 'rl=' + (res.headers.get('x-ratelimit-remaining') || '?'));
+  return res;
+}
+
+async function verifyRepo(repo, pat) {
+  state.pat = pat;
+  const res = await api('/repos/' + repo);
+  if (res.status === 401) throw new Error('Token rejected (401). Check the token and its Contents permission.');
+  if (res.status === 404) throw new Error('Repo not found (404). Check owner/repo and that the token has access.');
+  if (!res.ok) throw new Error('GitHub returned HTTP ' + res.status);
+  const data = await res.json();
+  log('verified repo', data.full_name, 'default_branch=' + data.default_branch);
+  return data;
+}
+
+/* ---------- auth / config ---------- */
+
+async function connect() {
+  const repo = parseRepo($('setupRepo').value);
+  const pat = $('setupPat').value.trim();
+  if (!repo) return setStatus('setupStatus', 'Use the form owner/repo.', 'err');
+  if (!pat) return setStatus('setupStatus', 'A fine-grained token is required.', 'err');
+  $('btnConnect').disabled = true;
+  setStatus('setupStatus', 'Verifying access…');
+  try {
+    state.pat = pat;
+    await verifyRepo(repo, pat);
+    state.repo = repo;
+    state.pat = pat;
+    store.set(LS.repo, repo);
+    store.set(LS.pat, pat);
+    $('setupPat').value = '';
+    setStatus('setupStatus', '');
+    hydrate();
+    toast('Connected to ' + repo);
+  } catch (err) {
+    log('verify failed', err.message);
+    setStatus('setupStatus', err.message, 'err');
+  } finally {
+    $('btnConnect').disabled = false;
+  }
+}
+
+async function saveSettings() {
+  const repo = parseRepo($('setRepo').value);
+  const pat = $('setPat').value.trim();
+  if (!repo) return setStatus('settingsStatus', 'Use the form owner/repo.', 'err');
+  if (!pat) return setStatus('settingsStatus', 'Token cannot be empty.', 'err');
+  const oldRepo = state.repo;
+  const oldPat = state.pat;
+  $('btnSaveSettings').disabled = true;
+  setStatus('settingsStatus', 'Verifying…');
+  try {
+    await verifyRepo(repo, pat);
+    state.repo = repo;
+    store.set(LS.repo, repo);
+    store.set(LS.pat, pat);
+    $('setPat').value = '';
+    setStatus('settingsStatus', 'Saved.', 'ok');
+    toast('Settings saved');
+    showView('browse');
+    loadTree();
+  } catch (err) {
+    state.repo = oldRepo;
+    state.pat = oldPat;
+    setStatus('settingsStatus', err.message, 'err');
+  } finally {
+    $('btnSaveSettings').disabled = false;
+  }
+}
+
+async function forgetCredentials() {
+  store.clearAll();
+  state.repo = '';
+  state.pat = '';
+  state.files = [];
+  state.pathSet = new Set();
+  state.query = '';
+  $('search').value = '';
+  $('fileList').innerHTML = '';
+  setMeta('');
+  $('setRepo').value = '';
+  $('setPat').value = '';
+  $('setupRepo').value = '';
+  $('setupPat').value = '';
+  showView('setup');
+  toast('Saved credentials removed');
+  log('credentials forgotten');
+}
+
+/* ---------- tree / browse ---------- */
+
+async function loadTree() {
+  if (!state.repo || !state.pat) return showView('setup');
+  setMeta('Loading tree…');
+  try {
+    const res = await api('/repos/' + state.repo + '/git/trees/main?recursive=1');
+    if (res.status === 404 || res.status === 409) {
+      state.files = [];
+      state.pathSet = new Set();
+      state.truncated = false;
+      renderList();
+      return;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    state.files = (data.tree || [])
+      .filter((e) => e.type === 'blob')
+      .map((e) => ({ path: e.path, size: e.size || 0 }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+    state.pathSet = new Set(state.files.map((f) => f.path));
+    state.truncated = !!data.truncated;
+    if (data.truncated) log('warning: tree truncated by GitHub');
+    log('tree loaded', state.files.length + ' blobs');
+    renderList();
+  } catch (err) {
+    log('tree load failed', err.message);
+    setMeta('Could not load tree: ' + err.message);
+  }
+}
+
+function renderList() {
+  const terms = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = terms.length
+    ? state.files.filter((f) => { const p = f.path.toLowerCase(); return terms.every((t) => p.includes(t)); })
+    : state.files;
+  const shown = all.slice(0, 250);
+  const list = $('fileList');
+  list.innerHTML = '';
+  if (!shown.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = state.files.length ? 'No paths match “' + state.query + '”' : 'No files yet. Add your first note from the Add tab.';
+    list.appendChild(li);
+  } else {
+    const frag = document.createDocumentFragment();
+    for (const f of shown) {
+      const li = document.createElement('li');
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = baseName(f.path);
+      const dir = document.createElement('span');
+      dir.className = 'dir';
+      dir.textContent = dirOf(f.path) || '/';
+      meta.append(name, dir);
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = badgeFor(f.path);
+      li.append(meta, badge);
+      li.addEventListener('click', () => openFile(f.path));
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFile(f.path); } });
+      frag.appendChild(li);
+    }
+    list.appendChild(frag);
+  }
+  let meta = '';
+  if (all.length) meta = all.length + ' file' + (all.length === 1 ? '' : 's');
+  if (all.length > shown.length) meta += ' · showing first ' + shown.length;
+  if (state.truncated) meta += (meta ? ' · ' : '') + 'tree truncated by GitHub';
+  setMeta(meta);
+}
+
+/* ---------- markdown ---------- */
+
+function resolveRel(base, rel) {
+  const raw = String(rel).split('#')[0].split('?')[0];
+  if (/^\//.test(raw)) return raw.replace(/^\/+/, '');
+  let decoded = raw;
+  try { decoded = decodeURIComponent(raw); } catch {}
+  const parts = (base ? base.split('/') : []).concat(decoded.split('/'));
+  const out = [];
+  for (const part of parts) {
+    if (!part || part === '.') continue;
+    if (part === '..') out.pop();
+    else out.push(part);
+  }
+  return out.join('/');
+}
+
+function inlineMd(text) {
+  const slots = [];
+  const stash = (html) => { slots.push(html); return '\u0000' + (slots.length - 1) + '\u0000'; };
+
+  let s = String(text).replace(/`([^`\n]+)`/g, (m, code) => stash('<code>' + esc(code) + '</code>'));
+
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => {
+    const a = esc(alt || '');
+    if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+      if (!/^https?:/i.test(url)) return a;
+      return stash('<img src="' + esc(url) + '" alt="' + a + '" loading="lazy" />');
+    }
+    return stash('<img class="md-repo-img" data-repo-path="' + esc(url) + '" alt="' + a + '" loading="lazy" />');
+  });
+
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+    const safe = /^[a-z][a-z0-9+.-]*:/i.test(url) ? safeUrl(url) : '';
+    if (!safe) return stash(inlineMd(label));
+    return stash('<a href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + inlineMd(label) + '</a>');
+  });
+
+  s = esc(s);
+  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  s = s.replace(/(^|[\s(])_([^_\n]+)_(?=[\s.,!?:;)]|$)/g, '$1<em>$2</em>');
+
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => slots[Number(i)]);
+}
+
+function mdToHtml(src) {
+  const lines = String(src == null ? '' : src).replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+  const isFence = (l) => /^\s{0,3}```/.test(l);
+  const isHeading = (l) => /^#{1,6}\s+/.test(l);
+  const isQuote = (l) => /^>\s?/.test(l);
+  const isList = (l) => /^\s*([-*+]|\d+\.)\s+/.test(l);
+  const isHr = (l) => /^ {0,3}((\*\s*){3,}|(-\s*){3,}|(_\s*){3,})$/.test(l);
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    if (isFence(line)) {
+      i++;
+      const code = [];
+      while (i < lines.length && !isFence(lines[i])) code.push(lines[i++]);
+      i++;
+      out.push('<pre class="md-code"><code>' + esc(code.join('\n')) + '</code></pre>');
+      continue;
+    }
+
+    if (!line.trim()) { i++; continue; }
+
+    if (isHeading(line)) {
+      const m = line.match(/^(#{1,6})\s+(.*)$/);
+      const level = m[1].length;
+      out.push('<h' + level + '>' + inlineMd(m[2].replace(/\s+#+\s*$/, '')) + '</h' + level + '>');
+      i++;
+      continue;
+    }
+
+    if (isHr(line)) { out.push('<hr />'); i++; continue; }
+
+    if (isQuote(line)) {
+      const buf = [];
+      while (i < lines.length && isQuote(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ''));
+      out.push('<blockquote><p>' + buf.map((l) => inlineMd(l)).join('<br />') + '</p></blockquote>');
+      continue;
+    }
+
+    if (isList(line)) {
+      const ordered = /^\s*\d+\./.test(line);
+      const items = [];
+      while (i < lines.length && isList(lines[i])) {
+        const m = lines[i].match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/);
+        items.push(m[1]);
+        i++;
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !isList(lines[i]) && !isFence(lines[i])) {
+          items[items.length - 1] += ' ' + lines[i].trim();
+          i++;
+        }
+      }
+      const lis = items.map((t) => {
+        const task = t.match(/^\[([ xX])\]\s*(.*)$/);
+        if (task) {
+          return '<li class="task"><input type="checkbox" disabled' + (task[1].toLowerCase() === 'x' ? ' checked' : '') + ' /><span>' + inlineMd(task[2]) + '</span></li>';
+        }
+        return '<li>' + inlineMd(t) + '</li>';
+      });
+      out.push('<' + (ordered ? 'ol' : 'ul') + '>' + lis.join('') + '</' + (ordered ? 'ol' : 'ul') + '>');
+      continue;
+    }
+
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !isFence(lines[i]) && !isHeading(lines[i]) && !isQuote(lines[i]) && !isList(lines[i]) && !isHr(lines[i])) {
+      para.push(lines[i++]);
+    }
+    if (!para.length) { i++; continue; }
+    out.push('<p>' + para.map((l) => inlineMd(l)).join('<br />') + '</p>');
+  }
+  return out.join('\n');
+}
+
+/* ---------- viewer ---------- */
+
+function trackUrl(url) { state.viewer.urls.push(url); return url; }
+
+function clearViewerBlobs() {
+  for (const url of state.viewer.urls) { try { URL.revokeObjectURL(url); } catch {} }
+  state.viewer.urls = [];
+}
+
+function saveBlob(blob, name) {
+  const url = trackUrl(URL.createObjectURL(blob));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name || 'download';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast('Downloading ' + (name || 'file'));
+}
+
+async function fetchRaw(path) {
+  const res = await api('/repos/' + state.repo + '/contents/' + encodeRepoPath(path) + '?ref=main', {
+    headers: { Accept: 'application/vnd.github.raw+json' }
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return { buf: await res.arrayBuffer(), type: res.headers.get('content-type') || '' };
+}
+
+async function openFile(path) {
+  clearViewerBlobs();
+  state.viewer.path = path;
+  state.viewer.raw = '';
+  state.viewer.isMd = false;
+  state.viewer.mode = 'preview';
+  $('btnViewerRaw').hidden = true;
+  $('btnViewerCopy').hidden = true;
+  $('btnViewerRaw').textContent = 'Raw';
+  $('btnViewerRaw').classList.remove('on');
+  $('viewerTitle').textContent = baseName(path);
+  $('viewerBody').innerHTML = '<p class="muted pad">Loading…</p>';
+  document.body.classList.add('viewing');
+  $('view-viewer').hidden = false;
+  state.view = 'viewer';
+  $('topbar').hidden = true;
+  $('tabbar').hidden = true;
+  document.querySelectorAll('.view').forEach((v) => { v.hidden = true; });
+  $('viewerBody').scrollTop = 0;
+
+  const ext = extOf(path);
+  try {
+    if (IMG_EXT.has(ext)) {
+      const { buf, type } = await fetchRaw(path);
+      const blob = new Blob([buf], { type: (type.split(';')[0] || '').startsWith('image/') ? type.split(';')[0] : mimeFor(ext) });
+      const url = trackUrl(URL.createObjectURL(blob));
+      const wrap = document.createElement('div');
+      wrap.className = 'imgwrap';
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = baseName(path);
+      const meta = document.createElement('p');
+      meta.className = 'muted small';
+      meta.textContent = fmtBytes(blob.size) + ' · ' + (blob.type || 'image');
+      const dl = document.createElement('button');
+      dl.className = 'btn btn-primary block';
+      dl.type = 'button';
+      dl.textContent = 'Download';
+      dl.addEventListener('click', () => saveBlob(blob, baseName(path)));
+      wrap.append(img, meta, dl);
+      $('viewerBody').innerHTML = '';
+      $('viewerBody').appendChild(wrap);
+      return;
+    }
+
+    const { buf } = await fetchRaw(path);
+    if (BINARY_EXT.has(ext) || isBinaryBytes(buf)) {
+      const blob = new Blob([buf], { type: mimeFor(ext) });
+      const wrap = document.createElement('div');
+      wrap.className = 'imgwrap';
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'Binary file · ' + fmtBytes(blob.size) + '.' + (ext ? ' (' + ext + ')' : '');
+      p.style.textAlign = 'center';
+      const dl = document.createElement('button');
+      dl.className = 'btn btn-primary block';
+      dl.type = 'button';
+      dl.textContent = 'Download';
+      dl.addEventListener('click', () => saveBlob(blob, baseName(path)));
+      wrap.append(p, dl);
+      $('viewerBody').innerHTML = '';
+      $('viewerBody').appendChild(wrap);
+      return;
+    }
+
+    const text = new TextDecoder('utf-8').decode(buf);
+    state.viewer.raw = text;
+    state.viewer.isMd = MD_EXT.has(ext);
+    $('btnViewerCopy').hidden = false;
+    $('btnViewerRaw').hidden = !state.viewer.isMd;
+    renderMarkdownView();
+  } catch (err) {
+    log('open failed', path, err.message);
+    $('viewerBody').innerHTML = '<p class="err pad">Could not open this file: ' + esc(err.message) + '</p>';
+  }
+}
+
+function renderMarkdownView() {
+  const body = $('viewerBody');
+  if (!state.viewer.isMd) {
+    body.innerHTML = '';
+    const pre = document.createElement('pre');
+    pre.className = 'textview';
+    pre.textContent = state.viewer.raw;
+    body.appendChild(pre);
+    return;
+  }
+  if (state.viewer.mode === 'raw') {
+    body.innerHTML = '';
+    const pre = document.createElement('pre');
+    pre.className = 'textview';
+    pre.textContent = state.viewer.raw;
+    body.appendChild(pre);
+  } else {
+    body.innerHTML = '<article class="md">' + mdToHtml(state.viewer.raw) + '</article>';
+    hydrateMdImages();
+  }
+  $('btnViewerRaw').textContent = state.viewer.mode === 'raw' ? 'Preview' : 'Raw';
+  $('btnViewerRaw').classList.toggle('on', state.viewer.mode === 'raw');
+}
+
+async function hydrateMdImages() {
+  const base = dirOf(state.viewer.path);
+  const imgs = Array.prototype.slice.call(document.querySelectorAll('#viewerBody img.md-repo-img'));
+  await Promise.all(imgs.map(async (img) => {
+    const rel = img.getAttribute('data-repo-path') || '';
+    const path = resolveRel(base, rel);
+    try {
+      const { buf, type } = await fetchRaw(path);
+      const mime = (type.split(';')[0] || '').startsWith('image/') ? type.split(';')[0] : mimeFor(extOf(path));
+      img.src = trackUrl(URL.createObjectURL(new Blob([buf], { type: mime })));
+      img.removeAttribute('data-repo-path');
+    } catch (err) {
+      log('md image failed', path, err.message);
+      const span = document.createElement('span');
+      span.className = 'imgfail';
+      span.textContent = '[missing image: ' + rel + ']';
+      img.replaceWith(span);
+    }
+  }));
+}
+
+function closeViewer() {
+  clearViewerBlobs();
+  state.viewer.path = '';
+  state.viewer.raw = '';
+  document.body.classList.remove('viewing');
+  $('view-viewer').hidden = true;
+  showView(state.prevView === 'viewer' ? 'browse' : state.prevView);
+}
+
+async function copyViewerText() {
+  const text = state.viewer.raw;
+  if (!text) return toast('Nothing to copy');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('Copied'); } catch { toast('Copy failed'); }
+    ta.remove();
+  }
+}
+
+/* ---------- quick note ---------- */
+
+function noteName() {
+  let name = $('noteName').value.trim();
+  if (!name) name = tsStamp() + '.md';
+  if (!/\.[A-Za-z0-9]{1,8}$/.test(name)) name += '.md';
+  return name;
+}
+
+function noteTargetPath() {
+  return joinPath($('noteFolder').value, noteName());
+}
+
+function updateNotePreview() {
+  const path = noteTargetPath();
+  $('notePath').textContent = path;
+  $('notePathPreview').classList.toggle('bad', state.pathSet.has(path));
+}
+
+function applyNoteTs() {
+  const name = $('noteName').value.trim() || 'note.md';
+  const dot = name.lastIndexOf('.');
+  const stem = (dot > 0 ? name.slice(0, dot) : name).replace(/-\d{4}-\d{2}-\d{2}-\d{4}$/, '');
+  const ext = dot > 0 ? name.slice(dot) : '.md';
+  $('noteName').value = (stem || 'note') + '-' + tsStamp() + ext;
+  updateNotePreview();
+}
+
+async function saveNote() {
+  const body = $('noteBody').value;
+  const path = noteTargetPath();
+  if (!body.trim()) return setStatus('noteStatus', 'Nothing to save — write something first.', 'err');
+  if (state.pathSet.has(path)) return setStatus('noteStatus', 'A file already exists at ' + path + '. Use +ts or rename.', 'err');
+  $('btnSaveNote').disabled = true;
+  setStatus('noteStatus', 'Committing…');
+  try {
+    const bytes = new TextEncoder().encode(body);
+    await commitFile(path, bytes, 'Add ' + baseName(path) + ' via Repo Buddy');
+    store.set(LS.note, $('noteFolder').value.trim());
+    $('noteBody').value = '';
+    $('noteName').value = '';
+    updateNotePreview();
+    setStatus('noteStatus', 'Saved ' + path, 'ok');
+    toast('Note committed');
+    renderList();
+  } catch (err) {
+    log('note commit failed', err.message);
+    setStatus('noteStatus', err.message, 'err');
+  } finally {
+    $('btnSaveNote').disabled = false;
+  }
+}
+
+async function commitFile(path, bytes, message) {
+  const res = await api('/repos/' + state.repo + '/contents/' + encodeRepoPath(path), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, content: bytesToBase64(bytes), branch: 'main' })
+  });
+  if (res.status === 409 || res.status === 422) {
+    const e = new Error('A file already exists at ' + path + ' (or main moved). Pick another name.');
+    e.conflict = true;
+    throw e;
+  }
+  if (!res.ok) {
+    let msg = 'HTTP ' + res.status;
+    try { const j = await res.json(); if (j && j.message) msg = j.message; } catch {}
+    throw new Error(msg);
+  }
+  if (!state.pathSet.has(path)) {
+    state.files.push({ path, size: bytes.length });
+    state.files.sort((a, b) => a.path.localeCompare(b.path));
+    state.pathSet.add(path);
+  }
+  return res.json();
+}
+
+/* ---------- uploads ---------- */
+
+function renderQueue() {
+  const list = $('queue');
+  list.innerHTML = '';
+  state.queue.forEach((item, idx) => {
+    const li = document.createElement('li');
+    li.className = 'qitem';
+    const top = document.createElement('div');
+    top.className = 'qtop';
+    const nm = document.createElement('span');
+    nm.className = 'qname';
+    nm.textContent = item.name;
+    const sz = document.createElement('span');
+    sz.textContent = item.done ? 'uploaded' : fmtBytes(item.file.size);
+    if (item.done) sz.className = 'done';
+    top.append(nm, sz);
+
+    const row = document.createElement('div');
+    row.className = 'input-row';
+    const input = document.createElement('input');
+    input.className = 'input';
+    input.type = 'text';
+    input.value = item.name;
+    input.setAttribute('data-name', String(idx));
+    input.disabled = item.done;
+    input.setAttribute('aria-label', 'Target filename');
+    const ts = document.createElement('button');
+    ts.className = 'btn';
+    ts.type = 'button';
+    ts.textContent = '+ts';
+    ts.setAttribute('data-ts', String(idx));
+    ts.disabled = item.done;
+    row.append(input, ts);
+
+    li.append(top, row);
+
+    const target = joinPath($('uploadFolder').value, item.name);
+    const dup = !item.done && (state.pathSet.has(target) || state.queue.some((o, j) => j !== idx && !o.done && joinPath($('uploadFolder').value, o.name) === target));
+    const warn = document.createElement('p');
+    warn.className = 'warn';
+    if (item.error) warn.textContent = item.error;
+    else if (dup) warn.textContent = 'Target exists: ' + target;
+    if (warn.textContent) li.appendChild(warn);
+
+    list.appendChild(li);
+  });
+  const pending = state.queue.filter((q) => !q.done).length;
+  $('btnUpload').disabled = !pending;
+  $('btnUpload').textContent = pending ? 'Upload ' + pending + ' file' + (pending === 1 ? '' : 's') + ' to main' : 'Upload to main';
+}
+
+function addFiles(fileList) {
+  let added = 0;
+  for (const file of fileList) {
+    if (!file || !file.size) continue;
+    state.queue.push({ file, name: file.name || ('file-' + tsStamp()), done: false, error: '' });
+    added++;
+  }
+  if (added) {
+    renderQueue();
+    toast(added + ' file' + (added === 1 ? '' : 's') + ' queued');
+  }
+}
+
+async function uploadQueue() {
+  const pending = state.queue.filter((q) => !q.done);
+  if (!pending.length) return;
+  $('btnUpload').disabled = true;
+  let done = 0;
+  try {
+    for (const item of pending) {
+      const name = (item.name || '').trim();
+      if (!name) { item.error = 'Filename required.'; renderQueue(); continue; }
+      const path = joinPath($('uploadFolder').value, name);
+      if (state.pathSet.has(path)) {
+        item.error = 'Already exists in repo — rename or use +ts.';
+        renderQueue();
+        setStatus('uploadStatus', 'Stopped: ' + path + ' already exists.', 'err');
+        return;
+      }
+      setStatus('uploadStatus', 'Uploading ' + (done + 1) + ' of ' + pending.length + '…');
+      const buf = await item.file.arrayBuffer();
+      await commitFile(path, new Uint8Array(buf), 'Upload ' + basenameOf(name) + ' via Repo Buddy');
+      item.done = true;
+      item.error = '';
+      done++;
+      renderQueue();
+      renderList();
+    }
+    store.set(LS.upload, $('uploadFolder').value.trim());
+    setStatus('uploadStatus', done + ' file' + (done === 1 ? '' : 's') + ' committed to main.', 'ok');
+    toast('Upload complete');
+  } catch (err) {
+    log('upload failed', err.message);
+    setStatus('uploadStatus', err.message, 'err');
+  } finally {
+    renderQueue();
+    $('btnUpload').disabled = !state.queue.some((q) => !q.done);
+  }
+}
+
+const basenameOf = (p) => p.slice(p.lastIndexOf('/') + 1);
+
+/* ---------- share target inbox ---------- */
+
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(SHARE_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SHARE_STORE)) db.createObjectStore(SHARE_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('IndexedDB unavailable'));
+  });
+}
+
+async function popPendingShare() {
+  try {
+    const db = await idbOpen();
+    const payload = await new Promise((resolve, reject) => {
+      const tx = db.transaction(SHARE_STORE, 'readwrite');
+      const st = tx.objectStore(SHARE_STORE);
+      const req = st.get('pending');
+      req.onsuccess = () => {
+        const val = req.result || null;
+        if (val) st.delete('pending');
+        resolve(val);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return payload;
+  } catch (err) {
+    log('share inbox read failed', err.message);
+    return null;
+  }
+}
+
+function routeShare(payload) {
+  log('pending share', {
+    title: !!payload.title,
+    hasText: !!payload.text,
+    url: payload.url || '',
+    files: (payload.files || []).map((f) => ({ name: f.name, size: f.size, type: f.type }))
+  });
+  const files = (payload.files || []).filter((f) => f && f.size > 0);
+  if (files.length) {
+    setAddMode('upload');
+    showView('add');
+    addFiles(files);
+    setStatus('uploadStatus', 'Received ' + files.length + ' shared file' + (files.length === 1 ? '' : 's') + '.', 'ok');
+    return;
+  }
+  const parts = [];
+  if (payload.title) parts.push('# ' + payload.title);
+  if (payload.text) parts.push(payload.text);
+  if (payload.url) parts.push('[' + payload.url + '](' + payload.url + ')');
+  const body = parts.join('\n\n');
+  if (!body.trim()) return;
+  setAddMode('note');
+  showView('add');
+  $('noteBody').value = body;
+  $('noteName').value = slug(payload.title || payload.text || 'shared') + '-' + tsStamp() + '.md';
+  $('noteFolder').value = store.get(LS.note);
+  updateNotePreview();
+  setStatus('noteStatus', 'Shared content loaded — review and commit.', 'ok');
+  toast('Shared content loaded');
+}
+
+/* ---------- add mode / settings ---------- */
+
+function setAddMode(mode) {
+  const note = mode !== 'upload';
+  $('segNote').classList.toggle('active', note);
+  $('segUpload').classList.toggle('active', !note);
+  $('pane-note').hidden = !note;
+  $('pane-upload').hidden = note;
+  if (note) updateNotePreview();
+}
+
+async function hydrate() {
+  $('noteFolder').value = store.get(LS.note);
+  $('uploadFolder').value = store.get(LS.upload);
+  $('setRepo').value = state.repo;
+  showView('browse');
+  await loadTree();
+  const pending = await popPendingShare();
+  if (pending) routeShare(pending);
+}
+
+/* ---------- boot ---------- */
+
+async function registerSW() {
+  if (!('serviceWorker' in navigator)) { log('service worker unsupported'); return; }
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    log('SW registered', reg.scope);
+  } catch (err) {
+    log('SW registration failed', err.message);
+  }
+}
+
+function wire() {
+  $('btnConnect').addEventListener('click', connect);
+  $('setupPat').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+  $('setupRepo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('setupPat').focus(); });
+
+  $('btnToggleSetupPat').addEventListener('click', () => togglePat('setupPat', 'btnToggleSetupPat'));
+  $('btnToggleSetPat').addEventListener('click', () => togglePat('setPat', 'btnToggleSetPat'));
+
+  $('btnSaveSettings').addEventListener('click', saveSettings);
+  $('btnForget').addEventListener('click', forgetCredentials);
+  $('btnSettings').addEventListener('click', () => {
+    if (state.view === 'settings') return showView('browse');
+    $('setRepo').value = state.repo;
+    showView('settings');
+  });
+  $('btnRefresh').addEventListener('click', () => {
+    if (!state.repo || !state.pat) return showView('setup');
+    loadTree();
+    toast('Refreshing tree');
+  });
+
+  $('search').addEventListener('input', (e) => {
+    state.query = e.target.value;
+    $('btnClearSearch').hidden = !state.query;
+    renderList();
+  });
+  $('btnClearSearch').addEventListener('click', () => {
+    $('search').value = '';
+    state.query = '';
+    $('btnClearSearch').hidden = true;
+    renderList();
+    $('search').focus();
+  });
+
+  document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => {
+    const view = tab.dataset.view;
+    if (!state.repo || !state.pat) return showView('setup');
+    showView(view);
+    if (view === 'browse') renderList();
+  }));
+
+  $('segNote').addEventListener('click', () => setAddMode('note'));
+  $('segUpload').addEventListener('click', () => setAddMode('upload'));
+
+  $('noteFolder').addEventListener('input', () => { updateNotePreview(); store.set(LS.note, $('noteFolder').value.trim()); });
+  $('noteName').addEventListener('input', updateNotePreview);
+  $('btnNoteTs').addEventListener('click', applyNoteTs);
+  $('btnSaveNote').addEventListener('click', saveNote);
+
+  $('uploadFolder').addEventListener('input', () => { store.set(LS.upload, $('uploadFolder').value.trim()); renderQueue(); });
+  $('btnPick').addEventListener('click', () => $('filePicker').click());
+  $('filePicker').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+  $('queue').addEventListener('input', (e) => {
+    const i = e.target.getAttribute('data-name');
+    if (i == null) return;
+    const idx = Number(i);
+    const item = state.queue[idx];
+    if (!item) return;
+    item.name = e.target.value;
+    item.error = '';
+    const li = e.target.closest('.qitem');
+    const nameEl = li && li.querySelector('.qname');
+    if (nameEl) nameEl.textContent = item.name || '(name from path)';
+    const warn = li && li.querySelector('.warn');
+    if (warn) {
+      const target = joinPath($('uploadFolder').value, item.name);
+      const dup = state.pathSet.has(target) || state.queue.some((o, j) => j !== idx && !o.done && joinPath($('uploadFolder').value, o.name) === target);
+      warn.textContent = dup ? 'Target exists: ' + target : '';
+    }
+  });
+  $('queue').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ts]');
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-ts'));
+    const item = state.queue[idx];
+    if (!item) return;
+    const dot = item.name.lastIndexOf('.');
+    const stem = (dot > 0 ? item.name.slice(0, dot) : item.name).replace(/-\d{4}-\d{2}-\d{2}-\d{4}$/, '');
+    const ext = dot > 0 ? item.name.slice(dot) : '';
+    item.name = (stem || 'file') + '-' + tsStamp() + ext;
+    item.error = '';
+    renderQueue();
+  });
+  $('btnUpload').addEventListener('click', uploadQueue);
+
+  $('btnViewerBack').addEventListener('click', closeViewer);
+  $('btnViewerCopy').addEventListener('click', copyViewerText);
+  $('btnViewerRaw').addEventListener('click', () => {
+    state.viewer.mode = state.viewer.mode === 'raw' ? 'preview' : 'raw';
+    renderMarkdownView();
+  });
+
+  window.addEventListener('beforeinstallprompt', () => log('beforeinstallprompt fired'));
+  window.addEventListener('appinstalled', () => log('appinstalled'));
+  window.addEventListener('online', () => log('online'));
+  window.addEventListener('offline', () => log('offline'));
+
+}
+
+function togglePat(inputId, btnId) {
+  const input = $(inputId);
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $(btnId).textContent = show ? 'Hide' : 'Show';
+}
+
+function init() {
+  state.repo = store.get(LS.repo);
+  state.pat = store.get(LS.pat);
+  log('boot', { hasRepo: !!state.repo, repo: state.repo || '(none)', pat: maskPat(state.pat), search: location.search });
+  $('versionLine').textContent = 'service worker: ' + ('serviceWorker' in navigator ? 'ready' : 'unsupported');
+  wire();
+  registerSW();
+  if (state.repo && state.pat) {
+    hydrate();
+  } else {
+    $('setupRepo').value = state.repo || '';
+    showView('setup');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
